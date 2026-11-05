@@ -1,9 +1,10 @@
+
 working_directory: /
 build_context_directory: /
+dockerfile_path: Dockerfile
 
 build:
   system: docker
-  dockerfile_path: Dockerfile
   min_cpu: 0.25
   max_cpu: 1
   min_memory: 256
@@ -12,7 +13,6 @@ build:
 cron_jobs:
   - name: govinfo-daily-ingestion
     command: "python -m vector_law_ingestion --scheduled"
-    # 10:00-20:00 UTC is 15:00-01:00 in Pakistan Standard Time (UTC+5).
     schedule: "0 10-20 * * *"
     timezone_utc_offset: 5
     cpus: 0.5
