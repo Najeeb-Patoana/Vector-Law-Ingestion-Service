@@ -1,0 +1,19 @@
+working_directory: /
+build_context_directory: /
+
+build:
+  system: docker
+  dockerfile_path: Dockerfile
+  min_cpu: 0.25
+  max_cpu: 1
+  min_memory: 256
+  max_memory: 1024
+
+cron_jobs:
+  - name: govinfo-daily-ingestion
+    command: "python -m vector_law_ingestion --scheduled"
+    schedule: "0 15-23,0 * * *"
+    timezone_utc_offset: 5
+    cpus: 0.5
+    memory: 1024
+    status: active

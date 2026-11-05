@@ -1,0 +1,1 @@
+"""GovInfo US Code -> Qdrant ingestion service."""
