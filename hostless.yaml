@@ -12,7 +12,8 @@ build:
 cron_jobs:
   - name: govinfo-daily-ingestion
     command: "python -m vector_law_ingestion --scheduled"
-    schedule: "0 15-23,0 * * *"
+    # 10:00-20:00 UTC is 15:00-01:00 in Pakistan Standard Time (UTC+5).
+    schedule: "0 10-20 * * *"
     timezone_utc_offset: 5
     cpus: 0.5
     memory: 1024

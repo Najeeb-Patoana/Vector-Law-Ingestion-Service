@@ -69,8 +69,8 @@ The schedule is configured in [hostless.yaml](./hostless.yaml).
 At each run, the worker:
 
 1. Checks the configured HTTPS health endpoint for the home embedding/Qdrant tunnel.
-2. Retries at the scheduled time, +10 minutes, and +30 minutes.
-3. Skips the slot after three failed readiness checks.
+2. Polls the readiness endpoint every 30 seconds while waiting for it to become healthy.
+3. Stops the slot when the configured safety deadline is reached if readiness never passes.
 4. Acquires a MongoDB lease lock.
 5. Fetches GovInfo documents.
 6. Skips unchanged completed documents.
@@ -116,6 +116,21 @@ service's network access in Atlas.
 The `localhost:6335` Qdrant target must not be configured. In a cloud
 container, `localhost` means the ingestion container itself, not your personal
 computer.
+
+### Production schedule
+
+The production cron configuration in [hostless.yaml](./hostless.yaml) starts
+one scheduled worker each hour from 10:00 through 20:00 UTC. With
+`timezone_utc_offset: 5`, these starts correspond to 15:00 through 01:00 in
+Pakistan Standard Time. The worker itself enforces the same
+`INGEST_TZ=Asia/Karachi` and `INGEST_WINDOW=15:00-01:00` window.
+
+At each start, scheduled mode checks `SCHEDULER_READINESS_URL`. A non-2xx
+response, unreachable endpoint, or JSON response whose `status` is not
+`"healthy"` causes the worker to wait and retry every 30 seconds. If the
+endpoint does not become healthy before the safety deadline, that slot exits
+without ingesting. Set `WINDOW_SAFETY_MINUTES` to reserve time before 01:00
+for a clean stop.
 
 ## Persistence and recovery
 
