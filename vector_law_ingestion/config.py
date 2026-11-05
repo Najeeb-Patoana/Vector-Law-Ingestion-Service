@@ -50,6 +50,19 @@ def _url(name: str, required: bool = True) -> str:
     return value
 
 
+def _readiness_url() -> str:
+    value = _get("SCHEDULER_READINESS_URL") or _get("SCHEDULER_EMBEDDING_READINESS_URL")
+    if not value:
+        raise ConfigError("SCHEDULER_READINESS_URL is required")
+    parts = urlsplit(value)
+    host = parts.hostname or ""
+    if not host or parts.scheme != "https":
+        raise ConfigError("SCHEDULER_READINESS_URL must be an https:// URL")
+    if "your-" in host or host.endswith("example.com"):
+        raise ConfigError("SCHEDULER_READINESS_URL still contains a placeholder host")
+    return value
+
+
 def _parse_window(raw: str) -> tuple[time, time]:
     match = re.fullmatch(r"(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})", raw)
     if not match:
@@ -150,9 +163,7 @@ def load_settings() -> Settings:
         window_start=window_start,
         window_end=window_end,
         safety_minutes=_int("WINDOW_SAFETY_MINUTES", 10, 0, 120),
-        readiness_urls=(
-            _url("SCHEDULER_EMBEDDING_READINESS_URL"),
-        ),
+        readiness_urls=(_readiness_url(),),
         alert_webhook_url=webhook,
         only_years=_years(_get("INGEST_YEARS")),
         log_level=_get("LOG_LEVEL", "INFO").upper(),

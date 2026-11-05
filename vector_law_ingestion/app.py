@@ -567,7 +567,7 @@ async def scheduled_run() -> int:
         for delay in (0, 600, 1200):
             if delay:
                 await asyncio.sleep(delay)
-            urls = [readiness_url(), *service_readiness_urls()]
+            urls = [readiness_url()]
             if all(await ready(client, url) for url in urls):
                 break
         else:

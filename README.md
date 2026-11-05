@@ -68,23 +68,21 @@ The schedule is configured in [hostless.yaml](./hostless.yaml).
 
 At each run, the worker:
 
-1. Checks the main backend's HTTPS `/ready` endpoint.
-2. Checks the embedding service and Qdrant HTTPS health endpoints.
-3. Retries at the scheduled time, +10 minutes, and +30 minutes.
-4. Skips the slot after three failed readiness checks.
-5. Acquires a MongoDB lease lock.
-6. Fetches GovInfo documents.
-7. Skips unchanged completed documents.
-8. Embeds and writes vectors to both Qdrant targets.
-9. Commits document progress only after Qdrant writes succeed.
-10. Releases the lock and records the job result.
+1. Checks the configured HTTPS health endpoint for the home embedding/Qdrant tunnel.
+2. Retries at the scheduled time, +10 minutes, and +30 minutes.
+3. Skips the slot after three failed readiness checks.
+4. Acquires a MongoDB lease lock.
+5. Fetches GovInfo documents.
+6. Skips unchanged completed documents.
+7. Embeds and writes vectors to both Qdrant targets.
+8. Commits document progress only after Qdrant writes succeed.
+9. Releases the lock and records the job result.
 
 The ingestion app does not expose a public HTTP endpoint. Scheduled mode
-requires all three readiness checks to succeed:
-
-- `SCHEDULER_READINESS_URL` for the main backend.
-- `SCHEDULER_EMBEDDING_READINESS_URL` for the embedding service.
-- `SCHEDULER_QDRANT_READINESS_URL` for Qdrant.
+requires the single configured health endpoint to return a healthy response.
+Set `SCHEDULER_READINESS_URL` to the health route exposed by the home tunnel.
+For compatibility, `SCHEDULER_EMBEDDING_READINESS_URL` is accepted as a
+temporary fallback, but new deployments should use `SCHEDULER_READINESS_URL`.
 
 ## Hostless environment variables
 
@@ -98,7 +96,7 @@ GOVINFO_BASE_URL=https://api.govinfo.gov
 
 QDRANT_URL=https://your-cloud-qdrant-url
 QDRANT_API_KEY=...
-QDRANT_HOME_URL=https://germinate-marvelous-outclass.ngrok-free.dev/qdrant
+QDRANT_HOME_URL=https://qdrant
 QDRANT_HOME_API_KEY=...
 QDRANT_COLLECTION=vector_law
 
@@ -107,9 +105,7 @@ QWEN_EMBEDDING_API_KEY=...
 QWEN_EMBEDDING_MODEL=Qwen/Qwen3-Embedding-4B
 EMBEDDING_DIM=2560
 
-SCHEDULER_READINESS_URL=https://your-main-api-hostless-domain/ready
-SCHEDULER_EMBEDDING_READINESS_URL=https://your-embedding-service/health
-SCHEDULER_QDRANT_READINESS_URL=https://your-qdrant-service/qdrant/
+SCHEDULER_READINESS_URL=https://your-home-tunnel.example/health
 ```
 
 The local `.env` is used for development only. Set the real secret values in
@@ -224,11 +220,12 @@ python -m vector_law_ingestion.seed
 ```
 
 By default, the command migrates only `USCODE-2024-title1` and
-`USCODE-2024-title10`. It upserts only `ingestion_packages`; it does not call
-GovInfo, download HTML, call embeddings, or write Qdrant vectors. The worker
-checks this package-level completion before fetching granules, which prevents
-these packages from being embedded again. Use `--package-id USCODE-YYYY-titleN`
-more than once to migrate a different set. It is safe to run repeatedly.
+`USCODE-2024-title10`. It reads package metadata from GovInfo and stores the
+matching package version in `ingestion_packages`; it does not download HTML,
+call embeddings, or write Qdrant vectors. The worker checks this package-level
+completion and version before fetching granules. Use `--package-id
+USCODE-YYYY-titleN` more than once to migrate a different set. It is safe to
+run repeatedly.
 
 ### Tests
 
@@ -242,6 +239,55 @@ Build the image from the repository root:
 
 ```bash
 docker build -t vectorlaw .
+```
+
+### Testing while the home server is offline
+
+The image can be built without MongoDB, embedding, or Qdrant being online:
+
+```powershell
+cd D:\Side\vector_law_ingestion
+docker build -t vectorlaw:test .
+```
+
+Run the one-package dry run while the home embedding/Qdrant server is offline.
+This fetches GovInfo data and chunks it, but does not call embeddings, write
+Qdrant, or create MongoDB state:
+
+```powershell
+docker run --rm --env-file .env `
+  --memory 1024m --cpus 0.5 `
+  vectorlaw:test `
+  python -m vector_law_ingestion --dry-run --years 2024 --limit-packages 1
+```
+
+The dry run still requires internet access to GovInfo and valid configuration
+values in `.env`. It does not prove that MongoDB, embedding, or Qdrant writes
+work.
+
+Run the Python unit tests locally:
+
+```powershell
+py -m pip install -r vector_law_ingestion\requirements.txt pytest
+py -m pytest -q
+```
+
+After the home server and tunnel are online, validate every dependency:
+
+```powershell
+docker run --rm --env-file .env `
+  --memory 1024m --cpus 0.5 `
+  vectorlaw:test `
+  python -m vector_law_ingestion --check
+```
+
+Only after `--check` passes, run the real one-package canary:
+
+```powershell
+docker run --rm --env-file .env `
+  --memory 1024m --cpus 0.5 `
+  vectorlaw:test `
+  python -m vector_law_ingestion --years 2024 --limit-packages 1
 ```
 
 Check dependencies inside the image:

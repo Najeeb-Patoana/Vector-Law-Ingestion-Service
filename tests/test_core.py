@@ -1,6 +1,7 @@
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
+from vector_law_ingestion.embedding import EmbeddingClient
 from vector_law_ingestion.logsafe import REDACTOR, safe
 from vector_law_ingestion.pipeline import health_problem, select_packages
 from vector_law_ingestion.state import GranuleUpdate
@@ -104,6 +105,15 @@ def test_health_requires_2xx_and_status_healthy():
     assert health_problem(200, '{"status": "loading"}') is not None
     assert health_problem(503, '{"status": "healthy"}') is not None
     assert health_problem(200, "not json") is not None
+
+
+def test_embedding_client_uses_bearer_api_key():
+    client = EmbeddingClient("https://embedding.test/v1/embeddings", "secret-key", "model", 2, 1, 1)
+    try:
+        assert client._headers["Authorization"] == "Bearer secret-key"
+    finally:
+        import asyncio
+        asyncio.run(client.close())
 
 
 def test_granule_update_rejects_unknown_status():
